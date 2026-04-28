@@ -256,11 +256,12 @@ async function buildRepoContext() {
     '- Do not use processAction, processBlock, processChallenge, processAllowAction, processRevealProof, processAdmitBluff, isValidAction, getAvailableActions, canPlayerAct.',
     '- Do not use Coup card names like duke, captain, contessa, ambassador.',
     '- Do not assume Player has cards/eliminated/ready fields; use server/src/types.ts.',
+    '- Do not add server/tests/rules/puppeteer.test.ts in rules-core; repeated attempts produced incomplete syntax and Puppeteer needs a dedicated feature pass.',
     '',
     'Patch format contract:',
     '- Return ONLY a git unified diff that starts with "diff --git".',
     '- No markdown fences, no prose, no JSON.',
-    '- Keep the patch narrow; target 250 changed lines or fewer.',
+    '- Keep the patch narrow; target 80 changed lines or fewer.',
     '- Every import path in tests must match the existing NodeNext .js style used by current tests.',
   ].join('\n');
 }
