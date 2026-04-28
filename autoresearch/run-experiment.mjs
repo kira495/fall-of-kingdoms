@@ -10,11 +10,17 @@ const startedAt = new Date();
 const args = process.argv.slice(2);
 const program = readArg('--program') ?? 'rules-core';
 const dryRun = process.env.AUTORESEARCH_DRY_RUN === '1' || args.includes('--dry-run');
-const model = process.env.OPENAI_MODEL ?? 'gpt-5';
+const provider = (process.env.AUTORESEARCH_PROVIDER ?? 'anthropic').toLowerCase();
+const model = provider === 'openai'
+  ? (process.env.OPENAI_MODEL ?? 'gpt-5')
+  : (process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-6');
 const minDelta = Number(process.env.AUTORESEARCH_MIN_SCORE_DELTA ?? '0.0001');
 const traceDir = join(repoRoot, 'autoresearch', 'traces');
 const id = `${startedAt.toISOString().replace(/[:.]/g, '-')}-${program}`;
 const tracePath = join(traceDir, `${id}.json`);
+const anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com';
+const anthropicVersion = process.env.ANTHROPIC_VERSION ?? '2023-06-01';
+const anthropicMaxTokens = Number(process.env.ANTHROPIC_MAX_TOKENS ?? '16000');
 
 function readArg(name) {
   const index = args.indexOf(name);
@@ -56,7 +62,7 @@ function extractPatch(text) {
   return (fenced?.[1] ?? text).trim();
 }
 
-function outputText(response) {
+function outputOpenAIText(response) {
   if (typeof response.output_text === 'string') return response.output_text;
   const chunks = [];
   for (const item of response.output ?? []) {
@@ -67,25 +73,177 @@ function outputText(response) {
   return chunks.join('\n');
 }
 
+function outputAnthropicText(response) {
+  return (response.content ?? [])
+    .filter((item) => item.type === 'text')
+    .map((item) => item.text)
+    .join('\n');
+}
+
+async function callOpenAI(prompt) {
+  if (!process.env.OPENAI_API_KEY) {
+    return {
+      ok: false,
+      decision: 'missing-openai-api-key',
+      error: 'Set OPENAI_API_KEY in the environment or GitHub secret.',
+    };
+  }
+
+  const response = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model,
+      instructions: 'Produce a minimal safe patch for the requested program.',
+      input: prompt,
+    }),
+  });
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      decision: 'openai-request-failed',
+      error: `${response.status} ${await response.text()}`,
+    };
+  }
+
+  const body = await response.json();
+  return {
+    ok: true,
+    text: outputOpenAIText(body),
+    usage: body.usage ?? null,
+  };
+}
+
+async function callAnthropic(prompt) {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return {
+      ok: false,
+      decision: 'missing-anthropic-api-key',
+      error: 'Set ANTHROPIC_API_KEY in the environment, VPS secret, or GitHub secret.',
+    };
+  }
+
+  const response = await fetch(`${anthropicBaseUrl}/v1/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': process.env.ANTHROPIC_API_KEY,
+      'anthropic-version': anthropicVersion,
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: anthropicMaxTokens,
+      system: 'Produce a minimal safe patch for the requested program. Return only a unified diff patch.',
+      messages: [
+        {
+          role: 'user',
+          content: prompt,
+        },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      decision: 'anthropic-request-failed',
+      error: `${response.status} ${await response.text()}`,
+    };
+  }
+
+  const body = await response.json();
+  return {
+    ok: true,
+    text: outputAnthropicText(body),
+    usage: body.usage ?? null,
+  };
+}
+
+async function callModel(prompt) {
+  if (provider === 'openai') return callOpenAI(prompt);
+  if (provider === 'anthropic') return callAnthropic(prompt);
+  return {
+    ok: false,
+    decision: 'unknown-provider',
+    error: `Unsupported AUTORESEARCH_PROVIDER "${provider}". Use "anthropic" or "openai".`,
+  };
+}
+
 function diffLooksSecret(diff) {
-  return /(OPENAI_API_KEY|ANTHROPIC_API_KEY|GH_TOKEN|GITHUB_TOKEN|sk-[A-Za-z0-9_-]{20,})/.test(diff);
+  return /(OPENAI_API_KEY|ANTHROPIC_API_KEY|ANTHROPIC_BASE_URL|GH_TOKEN|GITHUB_TOKEN|sk-[A-Za-z0-9_-]{20,})/.test(diff);
 }
 
 const trace = {
   id,
   program,
   branch: null,
+  startingBranch: null,
   startedAt: startedAt.toISOString(),
   completedAt: null,
   status: 'started',
+  provider,
   model,
   baseline: null,
   candidate: null,
   decision: 'pending',
   costEstimate: null,
   diffSummary: null,
+  cleanupBranchDeleted: false,
+  cleanupError: null,
   errors: [],
 };
+
+async function currentBranch() {
+  const result = await run('git', ['branch', '--show-current']);
+  return result.code === 0 ? result.stdout.trim() : null;
+}
+
+async function branchHasUniqueCommits(branch, baseBranch) {
+  const result = await run('git', ['rev-list', '--count', `${baseBranch}..${branch}`]);
+  if (result.code !== 0) return true;
+  return Number(result.stdout.trim() || '0') > 0;
+}
+
+async function cleanupExperimentBranch({ keepBranch = false } = {}) {
+  if (!trace.branch || !trace.startingBranch || keepBranch) return;
+
+  const branch = await currentBranch();
+  if (branch === trace.branch) {
+    const reset = await run('git', ['reset', '--hard', 'HEAD']);
+    if (reset.code !== 0) {
+      trace.cleanupError = reset.stderr || `Failed to reset ${trace.branch}`;
+      return;
+    }
+
+    const switched = await run('git', ['switch', trace.startingBranch]);
+    if (switched.code !== 0) {
+      trace.cleanupError = switched.stderr || `Failed to switch back to ${trace.startingBranch}`;
+      return;
+    }
+  }
+
+  const hasUniqueCommits = await branchHasUniqueCommits(trace.branch, trace.startingBranch);
+  if (!hasUniqueCommits) {
+    const deleted = await run('git', ['branch', '-D', trace.branch]);
+    if (deleted.code === 0) {
+      trace.cleanupBranchDeleted = true;
+    } else {
+      trace.cleanupError = deleted.stderr || `Failed to delete ${trace.branch}`;
+    }
+  }
+}
+
+async function finishExperiment(exitCode, { keepBranch = false } = {}) {
+  trace.completedAt = new Date().toISOString();
+  await cleanupExperimentBranch({ keepBranch });
+  writeTrace(trace);
+  process.stdout.write(JSON.stringify(trace) + '\n');
+  process.exit(exitCode);
+}
 
 const programPath = join(repoRoot, 'autoresearch', 'programs', `${program}.md`);
 if (!existsSync(programPath)) {
@@ -120,9 +278,29 @@ if (status.stdout.trim()) {
   process.exit(1);
 }
 
+trace.startingBranch = await currentBranch();
+if (!trace.startingBranch) {
+  trace.status = 'blocked';
+  trace.decision = 'detached-head';
+  trace.errors.push('Autoresearch requires a named starting branch so it can restore the checkout after failed experiments.');
+  trace.completedAt = new Date().toISOString();
+  writeTrace(trace);
+  process.stdout.write(JSON.stringify(trace) + '\n');
+  process.exit(1);
+}
+
 const branch = `autoresearch/${program}/${id}`;
 trace.branch = branch;
-await run('git', ['switch', '-c', branch]);
+const switchResult = await run('git', ['switch', '-c', branch]);
+if (switchResult.code !== 0) {
+  trace.status = 'failed';
+  trace.decision = 'branch-create-failed';
+  trace.errors.push(switchResult.stderr || `Failed to create ${branch}`);
+  trace.completedAt = new Date().toISOString();
+  writeTrace(trace);
+  process.stdout.write(JSON.stringify(trace) + '\n');
+  process.exit(1);
+}
 
 const baselineRun = await run('npm', ['run', 'metric:scorecard']);
 trace.baseline = parseLastJson(baselineRun.stdout);
@@ -130,29 +308,13 @@ if (!trace.baseline?.strictGatesPass) {
   trace.status = 'blocked';
   trace.decision = 'baseline-gates-failed';
   trace.errors.push(baselineRun.stderr || 'Baseline scorecard did not pass strict gates.');
-  trace.completedAt = new Date().toISOString();
-  writeTrace(trace);
-  process.stdout.write(JSON.stringify(trace) + '\n');
-  process.exit(1);
+  await finishExperiment(1);
 }
 
 if (dryRun) {
   trace.status = 'dry-run';
   trace.decision = 'no-api-call';
-  trace.completedAt = new Date().toISOString();
-  writeTrace(trace);
-  process.stdout.write(JSON.stringify(trace) + '\n');
-  process.exit(0);
-}
-
-if (!process.env.OPENAI_API_KEY) {
-  trace.status = 'blocked';
-  trace.decision = 'missing-openai-api-key';
-  trace.errors.push('Set OPENAI_API_KEY in the VPS environment or GitHub secret.');
-  trace.completedAt = new Date().toISOString();
-  writeTrace(trace);
-  process.stdout.write(JSON.stringify(trace) + '\n');
-  process.exit(1);
+  await finishExperiment(0);
 }
 
 const programText = readFileSync(programPath, 'utf8');
@@ -166,50 +328,28 @@ const prompt = [
   `Baseline scorecard:\n${JSON.stringify(trace.baseline, null, 2)}`,
 ].join('\n');
 
-const response = await fetch('https://api.openai.com/v1/responses', {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-  },
-  body: JSON.stringify({
-    model,
-    instructions: 'Produce a minimal safe patch for the requested program.',
-    input: prompt,
-  }),
-});
-
-if (!response.ok) {
+const modelResponse = await callModel(prompt);
+if (!modelResponse.ok) {
   trace.status = 'failed';
-  trace.decision = 'openai-request-failed';
-  trace.errors.push(`${response.status} ${await response.text()}`);
-  trace.completedAt = new Date().toISOString();
-  writeTrace(trace);
-  process.stdout.write(JSON.stringify(trace) + '\n');
-  process.exit(1);
+  trace.decision = modelResponse.decision;
+  trace.errors.push(modelResponse.error);
+  await finishExperiment(1);
 }
 
-const responseJson = await response.json();
-trace.costEstimate = responseJson.usage ?? null;
-const patch = extractPatch(outputText(responseJson));
+trace.costEstimate = modelResponse.usage;
+const patch = extractPatch(modelResponse.text);
 trace.diffSummary = patch.slice(0, 2000);
 
 if (!patch.startsWith('diff --git')) {
   trace.status = 'rejected';
   trace.decision = 'no-unified-diff';
-  trace.completedAt = new Date().toISOString();
-  writeTrace(trace);
-  process.stdout.write(JSON.stringify(trace) + '\n');
-  process.exit(1);
+  await finishExperiment(1);
 }
 
 if (diffLooksSecret(patch)) {
   trace.status = 'rejected';
   trace.decision = 'secret-like-diff';
-  trace.completedAt = new Date().toISOString();
-  writeTrace(trace);
-  process.stdout.write(JSON.stringify(trace) + '\n');
-  process.exit(1);
+  await finishExperiment(1);
 }
 
 if (!existsSync(traceDir)) mkdirSync(traceDir, { recursive: true });
@@ -219,10 +359,7 @@ if (applyCheck.code !== 0) {
   trace.status = 'rejected';
   trace.decision = 'patch-check-failed';
   trace.errors.push(applyCheck.stderr);
-  trace.completedAt = new Date().toISOString();
-  writeTrace(trace);
-  process.stdout.write(JSON.stringify(trace) + '\n');
-  process.exit(1);
+  await finishExperiment(1);
 }
 
 await run('git', ['apply', join(traceDir, `${id}.patch`)]);
@@ -239,11 +376,9 @@ if (trace.candidate?.strictGatesPass && candidateScore >= baselineScore + minDel
   }
   trace.status = 'kept';
   trace.decision = 'committed-winner';
+  await finishExperiment(0, { keepBranch: true });
 } else {
   trace.status = 'rejected';
   trace.decision = 'scorecard-not-improved';
+  await finishExperiment(1);
 }
-
-trace.completedAt = new Date().toISOString();
-writeTrace(trace);
-process.stdout.write(JSON.stringify(trace) + '\n');

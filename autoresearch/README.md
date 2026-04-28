@@ -9,8 +9,9 @@ branch/commit with JSON traces in CI artifacts or PR comments.
 ## Quick Start
 
 ```bash
-export OPENAI_API_KEY=...
-export OPENAI_MODEL=gpt-5
+export ANTHROPIC_API_KEY=...
+export AUTORESEARCH_PROVIDER=anthropic
+export ANTHROPIC_MODEL=claude-sonnet-4-6
 export AUTORESEARCH_MAX_EXPERIMENTS_PER_DAY=12
 export AUTORESEARCH_MIN_SCORE_DELTA=0.0001
 
@@ -31,3 +32,20 @@ An experiment is kept only when:
 - no secret-looking strings are introduced into the diff
 
 Failed experiments write a trace and stop without committing.
+
+## Model Provider
+
+The runner defaults to Anthropic's Messages API:
+
+- `AUTORESEARCH_PROVIDER=anthropic`
+- `ANTHROPIC_API_KEY=...`
+- `ANTHROPIC_MODEL=claude-sonnet-4-6`
+- `ANTHROPIC_BASE_URL=https://api.anthropic.com`
+- `ANTHROPIC_VERSION=2023-06-01`
+- `ANTHROPIC_MAX_TOKENS=16000`
+
+OpenAI is still supported as an optional fallback with:
+
+- `AUTORESEARCH_PROVIDER=openai`
+- `OPENAI_API_KEY=...`
+- `OPENAI_MODEL=gpt-5`
