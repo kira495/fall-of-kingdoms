@@ -20,7 +20,7 @@ const id = `${startedAt.toISOString().replace(/[:.]/g, '-')}-${program}`;
 const tracePath = join(traceDir, `${id}.json`);
 const anthropicBaseUrl = process.env.ANTHROPIC_BASE_URL ?? 'https://api.anthropic.com';
 const anthropicVersion = process.env.ANTHROPIC_VERSION ?? '2023-06-01';
-const anthropicMaxTokens = Number(process.env.ANTHROPIC_MAX_TOKENS ?? '16000');
+const anthropicMaxTokens = Number(process.env.ANTHROPIC_MAX_TOKENS ?? '6000');
 
 function readArg(name) {
   const index = args.indexOf(name);
@@ -177,6 +177,76 @@ function diffLooksSecret(diff) {
   return /(OPENAI_API_KEY|ANTHROPIC_API_KEY|ANTHROPIC_BASE_URL|GH_TOKEN|GITHUB_TOKEN|sk-[A-Za-z0-9_-]{20,})/.test(diff);
 }
 
+function readRepoFile(path, maxChars = 6000) {
+  try {
+    return readFileSync(join(repoRoot, path), 'utf8').slice(0, maxChars);
+  } catch {
+    return '';
+  }
+}
+
+function extractUnionValues(source, typeName) {
+  const match = source.match(new RegExp(`export\\s+type\\s+${typeName}\\s*=([\\s\\S]*?);`));
+  if (!match) return [];
+  return Array.from(match[1].replace(/\/\/.*$/gm, '').matchAll(/'([^']+)'/g)).map((m) => m[1]);
+}
+
+async function buildRepoContext() {
+  const tracked = await run('git', ['ls-files']);
+  const files = tracked.stdout
+    .split('\n')
+    .filter(Boolean)
+    .filter((file) => !file.includes('package-lock.json'))
+    .filter((file) => !file.startsWith('client/dist/') && !file.startsWith('server/dist/'));
+  const gameLogic = readRepoFile('server/src/game/gameLogic.ts', 14000);
+  const serverTypes = readRepoFile('server/src/types.ts', 10000);
+  const makeState = readRepoFile('server/tests/helpers/makeState.ts', 5000);
+  const runner = readRepoFile('server/tests/helpers/runner.ts', 5000);
+  const exports = Array.from(gameLogic.matchAll(/export function\s+([A-Za-z0-9_]+)/g)).map((m) => m[1]);
+  const characters = extractUnionValues(serverTypes, 'CharacterType');
+  const tacticalActions = extractUnionValues(serverTypes, 'TacticalActionType');
+  const phases = extractUnionValues(serverTypes, 'GamePhase');
+  const ruleTests = files.filter((file) => file.startsWith('server/tests/rules/'));
+
+  return [
+    'Repository context. Use this exact codebase, not Coup or another game.',
+    '',
+    'Tracked source/test files:',
+    files.filter((file) =>
+      file.startsWith('server/src/') ||
+      file.startsWith('server/tests/') ||
+      file.startsWith('server/scripts/') ||
+      file.startsWith('client/src/') ||
+      file.startsWith('shared/') ||
+      file.startsWith('autoresearch/')
+    ).join('\n'),
+    '',
+    `Existing server/src/game/gameLogic.ts exports: ${exports.join(', ')}`,
+    `CharacterType values: ${characters.join(', ')}`,
+    `TacticalActionType values: ${tacticalActions.join(', ')}`,
+    `GamePhase values: ${phases.join(', ')}`,
+    `Existing rule tests: ${ruleTests.join(', ')}`,
+    '',
+    'Existing test helpers are available; prefer them over inventing setup APIs:',
+    'server/tests/helpers/makeState.ts excerpt:',
+    makeState,
+    '',
+    'server/tests/helpers/runner.ts excerpt:',
+    runner,
+    '',
+    'Forbidden hallucinated APIs/terms from prior rejected run:',
+    '- Do not use processAction, processBlock, processChallenge, processAllowAction, processRevealProof, processAdmitBluff, isValidAction, getAvailableActions, canPlayerAct.',
+    '- Do not use Coup card names like duke, captain, contessa, ambassador.',
+    '- Do not assume Player has cards/eliminated/ready fields; use server/src/types.ts.',
+    '',
+    'Patch format contract:',
+    '- Return ONLY a git unified diff that starts with "diff --git".',
+    '- No markdown fences, no prose, no JSON.',
+    '- Keep the patch narrow; target 250 changed lines or fewer.',
+    '- Every import path in tests must match the existing NodeNext .js style used by current tests.',
+  ].join('\n');
+}
+
 const trace = {
   id,
   program,
@@ -318,12 +388,17 @@ if (dryRun) {
 }
 
 const programText = readFileSync(programPath, 'utf8');
+const repoContext = await buildRepoContext();
 const prompt = [
   'You are an autonomous patch researcher for Fall of Kingdoms.',
-  'Return exactly one unified diff patch. Do not include prose outside the patch.',
+  'Return exactly one git unified diff patch. It must begin with "diff --git".',
+  'Do not include prose, markdown fences, or commentary outside the patch.',
   'Keep the patch narrow and obey the program constraints.',
+  'The patch must apply to the repository context below.',
   '',
   programText,
+  '',
+  repoContext,
   '',
   `Baseline scorecard:\n${JSON.stringify(trace.baseline, null, 2)}`,
 ].join('\n');

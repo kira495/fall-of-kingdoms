@@ -42,7 +42,7 @@ The runner defaults to Anthropic's Messages API:
 - `ANTHROPIC_MODEL=claude-sonnet-4-6`
 - `ANTHROPIC_BASE_URL=https://api.anthropic.com`
 - `ANTHROPIC_VERSION=2023-06-01`
-- `ANTHROPIC_MAX_TOKENS=16000`
+- `ANTHROPIC_MAX_TOKENS=6000`
 
 OpenAI is still supported as an optional fallback with:
 
