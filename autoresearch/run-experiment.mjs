@@ -59,7 +59,9 @@ function writeTrace(trace) {
 
 function extractPatch(text) {
   const fenced = text.match(/```(?:diff|patch)?\n([\s\S]*?)```/);
-  return (fenced?.[1] ?? text).trim();
+  const candidate = (fenced?.[1] ?? text).trim();
+  const diffStart = candidate.indexOf('diff --git');
+  return diffStart >= 0 ? candidate.slice(diffStart).trim() : candidate;
 }
 
 function outputOpenAIText(response) {
@@ -316,6 +318,7 @@ async function finishExperiment(exitCode, { keepBranch = false } = {}) {
 }
 
 const programPath = join(repoRoot, 'autoresearch', 'programs', `${program}.md`);
+const loopProgramPath = join(repoRoot, 'autoresearch', 'program.md');
 if (!existsSync(programPath)) {
   trace.status = 'failed';
   trace.decision = 'unknown-program';
@@ -388,6 +391,7 @@ if (dryRun) {
 }
 
 const programText = readFileSync(programPath, 'utf8');
+const loopProgramText = existsSync(loopProgramPath) ? readFileSync(loopProgramPath, 'utf8') : '';
 const repoContext = await buildRepoContext();
 const prompt = [
   'You are an autonomous patch researcher for Fall of Kingdoms.',
@@ -396,6 +400,10 @@ const prompt = [
   'Keep the patch narrow and obey the program constraints.',
   'The patch must apply to the repository context below.',
   '',
+  'Global autoresearch loop architecture:',
+  loopProgramText,
+  '',
+  'Specific program brief:',
   programText,
   '',
   repoContext,

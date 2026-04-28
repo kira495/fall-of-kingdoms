@@ -6,6 +6,9 @@ The intended deployment is a small Ubuntu VPS running Docker or a persistent
 shell service. GitHub remains the control surface: each kept experiment is a
 branch/commit with JSON traces in CI artifacts or PR comments.
 
+Read [program.md](./program.md) first. It is the canonical architecture for the
+loop: branch, score, patch, score again, keep winners, clean up rejects.
+
 ## Quick Start
 
 ```bash
