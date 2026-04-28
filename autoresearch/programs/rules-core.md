@@ -17,8 +17,7 @@ Instructions:
 - Make exactly one narrow behavioral improvement per experiment.
 - Prefer adding a failing test first, then code.
 - If rules and invariants are already at 100%, add one focused test for an existing untested rule branch instead of inventing new APIs.
-- For coverage-only improvements, add or edit exactly one `it(...)` scenario. Keep the patch under 60 changed lines.
-- Do not add `server/tests/rules/puppeteer.test.ts` in this program yet; Puppeteer needs a dedicated feature pass, not a coverage-only test.
+- For coverage-only improvements, prefer adding a small new test file under `server/tests/rules/` unless an existing file's exact contents are present in the prompt.
 - Use existing test helpers from `server/tests/helpers/makeState.ts` and `server/tests/helpers/runner.ts`.
 - Import server modules with the existing `.js` suffix style used by current tests.
 - The actual game is Fall of Kingdoms with `Saint`, `Prophet`, `Assassin`, `General`, `Informant`, and `Puppeteer`; do not use Coup cards or action names.
