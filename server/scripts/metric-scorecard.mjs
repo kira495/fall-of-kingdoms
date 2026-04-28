@@ -37,6 +37,13 @@ function parseMetric(output) {
   }
 }
 
+function metricResultOk(result) {
+  if (result.exitCode !== 0 || !result.metric) return false;
+  if (result.metric.ok === false) return false;
+  if (result.metric.vitestExitCode !== undefined && result.metric.vitestExitCode !== 0) return false;
+  return true;
+}
+
 const results = [];
 for (const metric of metrics) {
   const [command, args] = metric.command;
@@ -58,16 +65,18 @@ for (const metric of metrics) {
 
 const score = results.reduce((sum, result) => sum + result.weight * result.rate, 0);
 const metricsExecuted = results.every((result) => result.exitCode === 0 && result.metric);
+const allMetricsOk = results.every(metricResultOk);
 const coreGatesPass = results
   .filter((result) => ['rules', 'typecheck', 'invariants'].includes(result.name))
-  .every((result) => result.rate === 1);
-const strictGatesPass = metricsExecuted && coreGatesPass;
+  .every((result) => metricResultOk(result) && result.rate === 1);
+const strictGatesPass = allMetricsOk && coreGatesPass;
 
 process.stdout.write(JSON.stringify({
   metric: 'fall_of_kingdoms_scorecard',
   score: Number(score.toFixed(4)),
   strictGatesPass,
   metricsExecuted,
+  allMetricsOk,
   coreGatesPass,
   durationMs: Date.now() - start,
   results,

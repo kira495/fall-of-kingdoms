@@ -57,9 +57,14 @@ child.on('close', (code) => {
     covered: total[kind].covered,
     total: total[kind].total,
   });
+  const branches = pct('branches');
+  const ok = code === 0;
   const result = {
     metric: 'branch_coverage_pct',
-    branches: pct('branches'),
+    ok,
+    rate: ok ? branches.pct : 0,
+    rawRate: branches.pct,
+    branches,
     lines: pct('lines'),
     functions: pct('functions'),
     statements: pct('statements'),

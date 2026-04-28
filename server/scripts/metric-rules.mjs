@@ -54,12 +54,15 @@ child.on('close', (code) => {
     process.exit(2);
   }
 
-  const rate = total === 0 ? 0 : passed / total;
+  const rawRate = total === 0 ? 0 : passed / total;
+  const ok = code === 0;
   const result = {
     metric: 'rules_pass_rate',
+    ok,
     passed,
     total,
-    rate: Number(rate.toFixed(4)),
+    rawRate: Number(rawRate.toFixed(4)),
+    rate: ok ? Number(rawRate.toFixed(4)) : 0,
     durationMs,
     vitestExitCode: code,
   };
