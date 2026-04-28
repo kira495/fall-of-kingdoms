@@ -1,10 +1,43 @@
 # Fall of Kingdoms Autoresearch Program
 
-This is the simple architecture for the always-on improvement loop.
+This is the simple architecture and curriculum for the always-on improvement
+loop.
 
 The goal is not to let an agent freely rewrite the game. The goal is to run many
 small, measurable experiments and keep only patches that make the game better by
 the scorecard.
+
+## Mental Model
+
+This file is the constitution for the loop. It explains what the loop is trying
+to do and in what order.
+
+The actual runner is `autoresearch/run-experiment.mjs`. It reads this file, reads
+one lane brief from `autoresearch/programs/`, asks Claude for one patch, scores
+the patch, then keeps or rejects it.
+
+## Curriculum
+
+Autoresearch must improve the project in this order:
+
+1. Repair broken basics.
+   Fix failing tests, typecheck errors, broken metric scripts, bad traces, or
+   cleanup bugs before adding new game scope.
+2. Stabilize existing simple gates.
+   Keep rules, typecheck, invariants, socket contract, and UI playability green.
+   Do not optimize coverage while any of these are failing.
+3. Add small targeted tests.
+   Add tests for existing intended behavior only after the current behavior is
+   green. New tests must pass.
+4. Grind coverage.
+   Improve branch coverage only after the simple pass/fail gates are maxed.
+5. Expand feature flows.
+   Once the basics are reliable, add missing gameplay and UI flows such as
+   Puppeteer, Prophet, swap return, destiny picks, reconnect, and richer E2E.
+
+Never skip stages. If an earlier stage is not green, later-stage improvements do
+not count. Coverage is not the first objective; it is a later objective after the
+simple gates are already passing.
 
 ## Loop
 

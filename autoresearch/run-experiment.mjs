@@ -202,6 +202,33 @@ function extractUnionValues(source, typeName) {
   return Array.from(match[1].replace(/\/\/.*$/gm, '').matchAll(/'([^']+)'/g)).map((m) => m[1]);
 }
 
+function buildCurrentObjective(scorecard) {
+  const simpleGateNames = ['rules', 'typecheck', 'invariants', 'socket', 'ui'];
+  const simpleGateResults = simpleGateNames.map((name) => {
+    const result = scorecard?.results?.find((candidate) => candidate.name === name);
+    return {
+      name,
+      rate: result?.rate ?? 0,
+      ok: result?.metric?.ok !== false && result?.exitCode === 0 && Boolean(result?.metric),
+    };
+  });
+  const failing = simpleGateResults.filter((result) => !result.ok || result.rate < 1);
+
+  if (failing.length === 0) {
+    return [
+      'Current default objective: keep simple gates green, then improve the active program.',
+      'The simple gates are currently green: rules, typecheck, invariants, socket, and ui are all at 1.',
+      'Coverage may be improved now, but only with passing tests and no simple-gate regression.',
+    ].join('\n');
+  }
+
+  return [
+    'Current default objective: repair and stabilize simple gates before expanding scope.',
+    `Simple gates not green: ${failing.map((result) => `${result.name}=${result.rate}`).join(', ')}.`,
+    'Do not optimize coverage or add broad feature scope until rules/typecheck/invariants/socket/ui are already green.',
+  ].join('\n');
+}
+
 async function buildRepoContext() {
   const tracked = await run('git', ['ls-files']);
   const files = tracked.stdout
@@ -417,6 +444,7 @@ if (dryRun) {
 const programText = readFileSync(programPath, 'utf8');
 const loopProgramText = existsSync(loopProgramPath) ? readFileSync(loopProgramPath, 'utf8') : '';
 const repoContext = await buildRepoContext();
+const currentObjective = buildCurrentObjective(trace.baseline);
 const prompt = [
   'You are an autonomous patch researcher for Fall of Kingdoms.',
   'Return exactly one git unified diff patch. It must begin with "diff --git".',
@@ -424,8 +452,10 @@ const prompt = [
   'Keep the patch narrow and obey the program constraints.',
   'The patch must apply to the repository context below.',
   '',
-  'Global autoresearch loop architecture:',
+  'Autoresearch curriculum from program.md:',
   loopProgramText,
+  '',
+  currentObjective,
   '',
   'Specific program brief:',
   programText,
