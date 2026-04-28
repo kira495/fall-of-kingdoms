@@ -187,6 +187,15 @@ function readRepoFile(path, maxChars = 6000) {
   }
 }
 
+function formatRepoFile(path, maxChars = 6000) {
+  const contents = readRepoFile(path, maxChars);
+  if (!contents) return '';
+  return [
+    `--- ${path} ---`,
+    contents,
+  ].join('\n');
+}
+
 function extractUnionValues(source, typeName) {
   const match = source.match(new RegExp(`export\\s+type\\s+${typeName}\\s*=([\\s\\S]*?);`));
   if (!match) return [];
@@ -209,6 +218,10 @@ async function buildRepoContext() {
   const tacticalActions = extractUnionValues(serverTypes, 'TacticalActionType');
   const phases = extractUnionValues(serverTypes, 'GamePhase');
   const ruleTests = files.filter((file) => file.startsWith('server/tests/rules/'));
+  const ruleTestContents = ruleTests
+    .map((file) => formatRepoFile(file, 9000))
+    .filter(Boolean)
+    .join('\n\n');
 
   return [
     'Repository context. Use this exact codebase, not Coup or another game.',
@@ -228,6 +241,9 @@ async function buildRepoContext() {
     `TacticalActionType values: ${tacticalActions.join(', ')}`,
     `GamePhase values: ${phases.join(', ')}`,
     `Existing rule tests: ${ruleTests.join(', ')}`,
+    '',
+    'Current server rule test file contents. If you modify an existing test, anchor hunks to these exact contents:',
+    ruleTestContents,
     '',
     'Existing test helpers are available; prefer them over inventing setup APIs:',
     'server/tests/helpers/makeState.ts excerpt:',
