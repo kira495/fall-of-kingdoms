@@ -9,15 +9,17 @@
  * can write scenarios that hit them.
  */
 import { spawn } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const serverRoot = join(__dirname, '..');
 const summaryFile = join(serverRoot, '.metric-output', 'coverage', 'coverage-summary.json');
+const coverageDir = join(serverRoot, '.metric-output', 'coverage');
 
 const start = Date.now();
+rmSync(coverageDir, { recursive: true, force: true });
 
 const child = spawn(
   'npx',

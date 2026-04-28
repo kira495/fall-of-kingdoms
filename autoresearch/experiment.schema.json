@@ -16,6 +16,10 @@
     "decision": { "type": "string" },
     "costEstimate": { "type": ["object", "null"] },
     "diffSummary": { "type": ["string", "null"] },
+    "startingBranch": { "type": ["string", "null"] },
+    "cleanupBranchDeleted": { "type": "boolean" },
+    "cleanupUntrackedDeleted": { "type": "boolean" },
+    "cleanupError": { "type": ["string", "null"] },
     "errors": { "type": "array", "items": { "type": "string" } }
   }
 }

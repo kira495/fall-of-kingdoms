@@ -57,14 +57,18 @@ for (const metric of metrics) {
 }
 
 const score = results.reduce((sum, result) => sum + result.weight * result.rate, 0);
-const strictGatesPass = results
+const metricsExecuted = results.every((result) => result.exitCode === 0 && result.metric);
+const coreGatesPass = results
   .filter((result) => ['rules', 'typecheck', 'invariants'].includes(result.name))
   .every((result) => result.rate === 1);
+const strictGatesPass = metricsExecuted && coreGatesPass;
 
 process.stdout.write(JSON.stringify({
   metric: 'fall_of_kingdoms_scorecard',
   score: Number(score.toFixed(4)),
   strictGatesPass,
+  metricsExecuted,
+  coreGatesPass,
   durationMs: Date.now() - start,
   results,
 }) + '\n');

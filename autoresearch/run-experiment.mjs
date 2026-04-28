@@ -281,6 +281,7 @@ const trace = {
   costEstimate: null,
   diffSummary: null,
   cleanupBranchDeleted: false,
+  cleanupUntrackedDeleted: false,
   cleanupError: null,
   errors: [],
 };
@@ -306,6 +307,13 @@ async function cleanupExperimentBranch({ keepBranch = false } = {}) {
       trace.cleanupError = reset.stderr || `Failed to reset ${trace.branch}`;
       return;
     }
+
+    const clean = await run('git', ['clean', '-fd']);
+    if (clean.code !== 0) {
+      trace.cleanupError = clean.stderr || `Failed to clean untracked files on ${trace.branch}`;
+      return;
+    }
+    trace.cleanupUntrackedDeleted = clean.stdout.trim().length > 0;
 
     const switched = await run('git', ['switch', trace.startingBranch]);
     if (switched.code !== 0) {

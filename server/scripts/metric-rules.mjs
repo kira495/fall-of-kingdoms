@@ -10,7 +10,7 @@
  * (and tests stayed deterministic), reverts otherwise.
  */
 import { spawn } from 'node:child_process';
-import { readFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,6 +21,7 @@ const outFile = join(serverRoot, '.metric-output', 'vitest.json');
 if (!existsSync(dirname(outFile))) {
   mkdirSync(dirname(outFile), { recursive: true });
 }
+rmSync(outFile, { force: true });
 
 const start = Date.now();
 

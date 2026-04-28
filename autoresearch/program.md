@@ -82,6 +82,7 @@ Rejected experiments must leave the repo clean.
 
 - Empty failed branches are deleted.
 - Failed uncommitted patches are reset.
+- Untracked files created by failed patches are deleted.
 - The checkout returns to the starting branch.
 - Winning patches stay on their experiment branch because they contain a commit.
 - Every run writes a JSON trace under `autoresearch/traces/`.
