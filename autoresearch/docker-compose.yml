@@ -1,0 +1,19 @@
+services:
+  autoresearch:
+    build:
+      context: ..
+      dockerfile: autoresearch/Dockerfile
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5}
+      AUTORESEARCH_PROGRAMS: ${AUTORESEARCH_PROGRAMS:-rules-core,socket-sync,ui-playability,meta-metrics}
+      AUTORESEARCH_SLEEP_MS: ${AUTORESEARCH_SLEEP_MS:-1800000}
+      AUTORESEARCH_MAX_EXPERIMENTS_PER_DAY: ${AUTORESEARCH_MAX_EXPERIMENTS_PER_DAY:-12}
+      AUTORESEARCH_MIN_SCORE_DELTA: ${AUTORESEARCH_MIN_SCORE_DELTA:-0.0001}
+      AUTORESEARCH_PUSH: ${AUTORESEARCH_PUSH:-0}
+    volumes:
+      - ..:/app
+      - /app/node_modules
+      - /app/client/node_modules
+      - /app/server/node_modules
+    restart: unless-stopped

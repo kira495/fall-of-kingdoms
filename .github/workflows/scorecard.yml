@@ -1,0 +1,28 @@
+name: Scorecard
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  scorecard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm run install:all
+      - name: Run scorecard
+        run: npm run metric:scorecard
+      - name: Upload metric artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metric-output
+          path: server/.metric-output
+          if-no-files-found: ignore

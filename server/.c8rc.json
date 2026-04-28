@@ -1,0 +1,8 @@
+{
+  "reporter": ["json-summary", "text-summary"],
+  "reports-dir": ".metric-output/coverage",
+  "include": ["src/game/**/*.ts"],
+  "exclude": ["tests/**", "scripts/**", "dist/**"],
+  "all": true,
+  "src": ["src"]
+}

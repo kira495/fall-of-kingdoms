@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fall of Kingdoms Autoresearch Experiment Trace",
+  "type": "object",
+  "required": ["id", "program", "startedAt", "status", "baseline", "decision"],
+  "properties": {
+    "id": { "type": "string" },
+    "program": { "type": "string" },
+    "branch": { "type": "string" },
+    "startedAt": { "type": "string" },
+    "completedAt": { "type": "string" },
+    "status": { "type": "string" },
+    "model": { "type": "string" },
+    "baseline": { "type": ["object", "null"] },
+    "candidate": { "type": ["object", "null"] },
+    "decision": { "type": "string" },
+    "costEstimate": { "type": ["object", "null"] },
+    "diffSummary": { "type": ["string", "null"] },
+    "errors": { "type": "array", "items": { "type": "string" } }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "fall-of-kingdoms",
+  "version": "1.0.0",
+  "description": "Online multiplayer adaptation of The Fall of Kingdoms board game",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "install:all": "npm install && cd client && npm install && cd ../server && npm install",
+    "build": "cd client && npm run build",
+    "start": "cd server && npm start",
+    "metric:rules": "cd server && npm run metric:rules",
+    "metric:typecheck": "cd server && npm run metric:typecheck",
+    "metric:invariants": "cd server && npm run metric:invariants",
+    "metric:socket-e2e": "cd server && npm run metric:socket-e2e",
+    "metric:ui-playability": "cd server && npm run metric:ui-playability",
+    "metric:coverage": "cd server && npm run metric:coverage",
+    "metric:scorecard": "cd server && npm run metric:scorecard",
+    "autoresearch:experiment": "node autoresearch/run-experiment.mjs",
+    "autoresearch:loop": "node autoresearch/run-loop.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
